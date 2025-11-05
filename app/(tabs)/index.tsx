@@ -1,98 +1,118 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
-
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import React, { useEffect, useState } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  Image,
+  ActivityIndicator,
+  ScrollView,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import SearchBar from "@/components/SearchBar";
+import HourlySlider from "@/components/HourlySlider";
+import { fetchCurrentWeather, fetchForecast } from "@/services/weather.service";
+import { Link } from "expo-router";
+import { useCity } from "@/context/CityContext";
+import { ICONS } from "@/services/iconMap";
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const { city, setCity } = useCity();
+  const [loading, setLoading] = useState(false);
+  const [current, setCurrent] = useState<any>(null);
+  const [hourly, setHourly] = useState<any[]>([]);
+  const [error, setError] = useState<string | null>(null);
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  async function load(cityName: string) {
+    try {
+      setLoading(true);
+      setError(null);
+      const cur = await fetchCurrentWeather(cityName);
+      setCurrent(cur);
+      const f = await fetchForecast(cityName);
+      const hours = (f.list || []).slice(0, 16).map((it: any) => ({
+        dt: it.dt,
+        temp: it.main.temp,
+        icon: it.weather?.[0]?.icon,
+        description: it.weather?.[0]?.description,
+      }));
+      setHourly(hours);
+    } catch (e: any) {
+      console.warn(e);
+      setError(e.message ?? "Erreur");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    load(city);
+  }, [city]);
+
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: "#E6F0FF" }}>
+      <ScrollView contentContainerStyle={styles.container}>
+        <View style={styles.header}>
+          <SearchBar
+            value={city}
+            onChangeText={(c) => setCity(c)} 
+            onSubmit={(c) => setCity(c)}
+          />
+          <Link href="/forecast" style={styles.link}>
+            Prévisions
+          </Link>
+        </View>
+
+        {loading && <ActivityIndicator size="large" style={{ marginTop: 40 }} />}
+        {error && <Text style={styles.error}>{error}</Text>}
+
+        {current && (
+          <View style={styles.main}>
+            <Text style={styles.city}>
+              {current.name}, {current.sys?.country}
+            </Text>
+            <Text style={styles.temp}>{Math.round(current.main.temp)}°C</Text>
+            <Text style={styles.desc}>{current.weather?.[0]?.description}</Text>
+            {current.weather?.[0]?.icon && (() => {
+              try {
+                const iconCode = current.weather?.[0]?.icon;
+                const src = ICONS[iconCode] || ICONS["unknown"];
+                return <Image source={src} style={styles.icon} />;
+              } catch {
+                return null;
+              }
+            })()}
+          </View>
+        )}
+
+        <Text style={styles.sectionTitle}>Heures à venir</Text>
+        <HourlySlider hours={hourly} />
+        <View style={{ height: 40 }} />
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  container: { padding: 12 },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     gap: 8,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
+  link: {
+    padding: 8,
+    alignSelf: "flex-end",
+    backgroundColor: "#007AFF",
+    color: "white",
+    borderRadius: 8,
+    fontWeight: "600",
+  } as any,
+  main: { marginTop: 18, alignItems: "center" },
+  city: { fontSize: 20, fontWeight: "800" },
+  temp: { fontSize: 48, fontWeight: "900" },
+  desc: { fontSize: 16, opacity: 0.95 },
+  icon: { width: 120, height: 120, marginTop: 8 },
+  sectionTitle: { marginTop: 16, fontWeight: "800", fontSize: 16 },
+  error: { color: "red", marginTop: 12 },
 });
